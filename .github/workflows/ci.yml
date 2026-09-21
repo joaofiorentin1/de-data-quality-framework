@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check src tests scripts
+
+      - name: Unit & integration tests (pytest)
+        run: pytest -v
+
+      - name: Generate sample data (deterministic, seeded)
+        run: python scripts/generate_sample_data.py
+
+      - name: Run DQ gate on customers dataset (expected to FAIL - injected issues)
+        id: dq_customers
+        continue-on-error: true
+        run: python -m dq_framework validate --config configs/customers_checks.yaml --output reports/customers
+
+      - name: Run DQ gate on orders dataset (expected to FAIL - injected issues)
+        id: dq_orders
+        continue-on-error: true
+        run: python -m dq_framework validate --config configs/orders_checks.yaml --output reports/orders
+
+      - name: Run DQ gate on schema-drifted batch (expected to FAIL - schema drift)
+        id: dq_batch2
+        continue-on-error: true
+        run: python -m dq_framework validate --config configs/orders_batch2_checks.yaml --output reports/orders_batch2
+
+      - name: Verify the DQ CLI correctly detected the injected issues
+        run: |
+          echo "customers exit code: ${{ steps.dq_customers.outcome }}"
+          echo "orders exit code:    ${{ steps.dq_orders.outcome }}"
+          echo "batch2 exit code:    ${{ steps.dq_batch2.outcome }}"
+          if [ "${{ steps.dq_customers.outcome }}" != "failure" ] || \
+             [ "${{ steps.dq_orders.outcome }}" != "failure" ] || \
+             [ "${{ steps.dq_batch2.outcome }}" != "failure" ]; then
+            echo "Expected all three DQ gates to fail (the sample data has injected critical issues) but at least one passed."
+            exit 1
+          fi
+          echo "All three DQ gates correctly failed on the injected data quality issues."
+
+      - name: Upload DQ reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dq-reports
+          path: reports/
