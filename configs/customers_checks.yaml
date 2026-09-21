@@ -1,0 +1,28 @@
+# Validation config for the `customers` dataset.
+dataset: customers
+source: ../data/raw/customers.csv
+contract: ../contracts/customers.yaml
+
+row_count_bounds:
+  min: 100
+  max: 5000
+  severity: warning
+
+checks:
+  - type: not_null
+    column: customer_id
+    severity: critical
+
+  - type: unique
+    column: customer_id
+    severity: critical
+
+  - type: not_null
+    column: email
+    severity: warning
+
+  - type: in_range
+    column: age
+    min: 0
+    max: 110
+    severity: critical

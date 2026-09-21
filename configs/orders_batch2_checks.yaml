@@ -1,0 +1,13 @@
+# Validates a later "batch2" delivery of orders data against the SAME
+# `orders` contract. This batch has schema drift injected on purpose
+# (amount -> order_amount rename, plus a new `discount_code` column) so the
+# schema_conformance check fails loudly instead of the drift silently
+# breaking downstream row-level checks.
+dataset: orders_batch2
+source: ../data/batches/orders_batch2.csv
+contract: ../contracts/orders.yaml
+
+checks:
+  - type: not_null
+    column: order_id
+    severity: critical

@@ -1,0 +1,47 @@
+# Validation config for the `orders` dataset.
+dataset: orders
+source: ../data/raw/orders.csv
+contract: ../contracts/orders.yaml
+
+row_count_bounds:
+  min: 500
+  max: 10000
+  severity: warning
+
+checks:
+  - type: not_null
+    column: order_id
+    severity: critical
+
+  - type: unique
+    column: order_id
+    severity: critical
+
+  - type: not_null
+    column: customer_id
+    severity: critical
+
+  - type: referential_integrity
+    column: customer_id
+    ref_source: ../data/raw/customers.csv
+    ref_column: customer_id
+    severity: critical
+
+  - type: in_range
+    column: amount
+    min: 0
+    max: 10000
+    severity: critical
+
+  # Categorical validity, reusing referential_integrity against a static
+  # allowed-values set instead of a foreign-key dataset.
+  - type: referential_integrity
+    column: status
+    ref_values: ["pending", "shipped", "delivered", "cancelled", "returned"]
+    severity: warning
+    name: "valid_status_values"
+
+  - type: freshness
+    column: order_date
+    max_age_hours: 48
+    severity: warning
