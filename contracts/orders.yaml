@@ -1,0 +1,24 @@
+# Data contract for the `orders` dataset.
+dataset: orders
+version: 1
+columns:
+  - name: order_id
+    type: string
+    nullable: false
+    unique: true
+    description: "Primary key, UUIDv4."
+  - name: customer_id
+    type: string
+    nullable: false
+    description: "Foreign key -> customers.customer_id"
+  - name: order_date
+    type: date
+    nullable: false
+  - name: amount
+    type: float
+    nullable: false
+    description: "Order total in USD."
+  - name: status
+    type: string
+    nullable: false
+    allowed_values: ["pending", "shipped", "delivered", "cancelled", "returned"]

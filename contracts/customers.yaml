@@ -1,0 +1,26 @@
+# Data contract for the `customers` dataset.
+# The framework validates incoming batches against this schema, catching
+# missing/extra columns, renamed fields, and type drift explicitly.
+dataset: customers
+version: 1
+columns:
+  - name: customer_id
+    type: string
+    nullable: false
+    unique: true
+    description: "Primary key, UUIDv4."
+  - name: full_name
+    type: string
+    nullable: false
+  - name: email
+    type: string
+    nullable: false
+  - name: country
+    type: string
+    nullable: false
+  - name: signup_date
+    type: date
+    nullable: false
+  - name: age
+    type: integer
+    nullable: true
