@@ -1,116 +1,116 @@
 # dq-framework
 
-A lightweight, dependency-light **data quality validation & observability framework** for
-data pipelines — built from scratch to show how you'd catch bad data *before* it propagates
-downstream, gate a pipeline on it, and produce a report a human (or an on-call engineer) can
-actually read.
+Um **framework de validação e observabilidade de qualidade de dados** leve e com poucas
+dependências para pipelines de dados — construído do zero para mostrar como detectar dados ruins
+*antes* que se propaguem, bloquear um pipeline com base nisso e gerar um relatório que uma pessoa
+(ou quem estiver de plantão) consiga de fato ler.
 
-It validates a synthetic e-commerce dataset (`customers` / `orders`) that has **deliberately
-injected data quality problems**: nulls in required fields, duplicate primary keys,
-out-of-range values, broken referential integrity, invalid categorical values, stale data,
-and schema drift (a renamed + an unannounced new column in a later batch). The framework
-catches all of it, end to end.
+Ele valida um dataset sintético de e-commerce (`customers` / `orders`) com **problemas de
+qualidade injetados de propósito**: nulos em campos obrigatórios, chaves primárias duplicadas,
+valores fora do intervalo, integridade referencial quebrada, valores categóricos inválidos, dados
+desatualizados e schema drift (uma coluna renomeada + uma coluna nova não anunciada em um lote
+posterior). O framework detecta tudo isso, de ponta a ponta.
 
-## Architecture
+## Arquitetura
 
 ```
                  ┌─────────────────────┐
-                 │   Data Source(s)    │   CSV today; swap data_loader.py for
-                 │  (data/raw/*.csv)   │   Parquet / a warehouse query later
+                 │   Fonte(s) de dados │   CSV hoje; troque data_loader.py por
+                 │  (data/raw/*.csv)   │   Parquet / uma query no warehouse depois
                  └──────────┬──────────┘
                             │
                             ▼
                  ┌─────────────────────┐
-                 │  Data Contract       │   contracts/*.yaml -> Pydantic models
-                 │  (schema conformance)│   catches drift: missing/extra/renamed
-                 └──────────┬──────────┘   columns, type mismatches
+                 │  Contrato de dados   │   contracts/*.yaml -> Pydantic models
+                 │  (conform. de schema)│   detecta drift: colunas ausentes/extras/
+                 └──────────┬──────────┘   renomeadas, tipos divergentes
                             │
                             ▼
                  ┌─────────────────────┐
-                 │  Checks Engine       │   not_null, unique, in_range,
+                 │  Motor de checks     │   not_null, unique, in_range,
                  │  (configs/*.yaml)    │   referential_integrity, freshness,
                  │                      │   row_count_within_bounds
                  └──────────┬──────────┘
                             │
                             ▼
                  ┌─────────────────────┐
-                 │  Report / Gate       │   JSON + Markdown + HTML report
-                 │  (dq_framework.cli)  │   exit code 0/1/2 for CI gating
-                 └──────────┬──────────┘   log-based "alert" on critical failure
+                 │  Relatório / Gate    │   relatório JSON + Markdown + HTML
+                 │  (dq_framework.cli)  │   exit code 0/1/2 para gate no CI
+                 └──────────┬──────────┘   "alerta" via log em falha crítica
                             │
                  ┌──────────┴──────────┐
                  ▼                     ▼
-           CI / Airflow          Human-readable
-           pipeline gate          report (md/html)
+           CI / Airflow          Relatório     
+           gate do pipeline      legível (md/html)
 ```
 
-Data flows one direction, top to bottom: **source → contract validation → checks engine →
-report/gate**. Each stage produces structured output the next stage (or a human) can consume;
-nothing is a bare boolean.
+Os dados fluem em uma única direção, de cima para baixo: **fonte → validação do contrato → motor
+de checks → relatório/gate**. Cada etapa produz uma saída estruturada que a próxima etapa (ou uma
+pessoa) consegue consumir; nada é um simples booleano.
 
-## What's in the box
+## O que vem no pacote
 
-| Component | File(s) | Responsibility |
+| Componente | Arquivo(s) | Responsabilidade |
 |---|---|---|
-| `DataQualityCheck` abstraction | `src/dq_framework/checks.py` | Base class + 7 built-in checks, each returning a structured `CheckResult` (pass/fail, severity, affected row count, examples — never just a bool) |
-| Data contracts | `src/dq_framework/contracts.py`, `contracts/*.yaml` | Pydantic-backed schema definitions per dataset; explicit schema-drift detection |
-| Config-driven engine | `src/dq_framework/config.py`, `src/dq_framework/engine.py` | Loads a YAML config, wires up the contract + declared checks, runs them, aggregates a `DatasetReport` |
-| Reporting | `src/dq_framework/report.py` | Renders JSON / Markdown / HTML reports; emits a log-based "alert" message |
-| CLI | `src/dq_framework/cli.py`, `__main__.py` | `python -m dq_framework validate --config ...` — the pipeline-gating entrypoint |
-| Sample data + injections | `scripts/generate_sample_data.py` | Deterministic synthetic data generator (Faker, fixed seed) with realistic DQ problems baked in |
-| Tests | `tests/` | Unit tests per check type (incl. empty dataset / all-null edge cases) + an integration test against the real injected-bad-data fixtures |
-| CI | `.github/workflows/ci.yml` | ruff + pytest, then runs the CLI itself against the sample data and asserts it fails exactly where expected |
+| Abstração `DataQualityCheck` | `src/dq_framework/checks.py` | Classe base + 7 checks prontos, cada um retornando um `CheckResult` estruturado (passou/falhou, severidade, número de linhas afetadas, exemplos — nunca só um bool) |
+| Contratos de dados | `src/dq_framework/contracts.py`, `contracts/*.yaml` | Definições de schema por dataset com Pydantic; detecção explícita de schema drift |
+| Motor orientado a configuração | `src/dq_framework/config.py`, `src/dq_framework/engine.py` | Carrega um YAML de configuração, conecta o contrato + os checks declarados, executa e agrega um `DatasetReport` |
+| Relatórios | `src/dq_framework/report.py` | Gera relatórios JSON / Markdown / HTML; emite uma mensagem de "alerta" via log |
+| CLI | `src/dq_framework/cli.py`, `__main__.py` | `python -m dq_framework validate --config ...` — o ponto de entrada do gate do pipeline |
+| Dados de exemplo + injeções | `scripts/generate_sample_data.py` | Gerador determinístico de dados sintéticos (Faker, seed fixa) com problemas realistas de DQ embutidos |
+| Testes | `tests/` | Testes unitários por tipo de check (incl. casos de borda de dataset vazio / tudo nulo) + um teste de integração com as fixtures reais de dados ruins injetados |
+| CI | `.github/workflows/ci.yml` | ruff + pytest; depois executa a própria CLI nos dados de exemplo e verifica que ela falha exatamente onde esperado |
 
-## Checks implemented
+## Checks implementados
 
-| Check | Type key | What it catches |
+| Check | Chave do tipo | O que detecta |
 |---|---|---|
-| Not null | `not_null` | Required fields with null/missing values |
-| Unique | `unique` | Duplicate primary/unique keys |
-| In range | `in_range` | Numeric values outside a valid `[min, max]` |
-| Referential integrity | `referential_integrity` | Orphaned foreign keys (also reused for categorical "allowed values" validation — see Design Decisions) |
-| Freshness | `freshness` | Stale / late-arriving data (most recent timestamp older than an SLA) |
-| Row count within bounds | `row_count_within_bounds` | Unexpectedly small/large batches (silent partial loads, dup-loaded batches) |
-| Schema conformance | `schema_conformance` | Schema drift: missing columns, unexpected/renamed columns, type mismatches vs. the contract |
+| Não nulo | `not_null` | Campos obrigatórios com valores nulos/ausentes |
+| Único | `unique` | Chaves primárias/únicas duplicadas |
+| Dentro do intervalo | `in_range` | Valores numéricos fora de um `[min, max]` válido |
+| Integridade referencial | `referential_integrity` | Chaves estrangeiras órfãs (também reutilizado para validar "valores permitidos" categóricos — veja Decisões de design) |
+| Atualidade | `freshness` | Dados desatualizados / atrasados (timestamp mais recente mais antigo que um SLA) |
+| Contagem de linhas dentro dos limites | `row_count_within_bounds` | Lotes inesperadamente pequenos/grandes (cargas parciais silenciosas, lotes carregados em duplicidade) |
+| Conformidade de schema | `schema_conformance` | Schema drift: colunas ausentes, colunas inesperadas/renomeadas, tipos divergentes do contrato |
 
-Every check returns a `CheckResult` with: `passed`, `severity` (`critical` / `warning` / `info`),
-`total_rows`, `failed_rows`, `failure_rate`, a human `message`, and up to 5 concrete failing-row
-`examples` — enough to actually debug the failure from the report alone.
+Todo check retorna um `CheckResult` com: `passed`, `severity` (`critical` / `warning` / `info`),
+`total_rows`, `failed_rows`, `failure_rate`, uma `message` legível e até 5 `examples` concretos de
+linhas com falha — o suficiente para depurar a falha só com o relatório.
 
-## Setup & usage
+## Instalação e uso
 
 ```bash
-# 1. Create a venv and install (editable + dev deps)
-make install                 # or: python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+# 1. Cria um venv e instala (modo editável + deps de dev)
+make install                 # ou: python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
-# 2. Generate the synthetic sample data (deterministic, seeded)
-make data                    # or: .venv/bin/python scripts/generate_sample_data.py
+# 2. Gera os dados sintéticos de exemplo (determinístico, com seed)
+make data                    # ou: .venv/bin/python scripts/generate_sample_data.py
 
-# 3. Lint & test
+# 3. Lint e testes
 make lint
 make test
 
-# 4. Run the DQ gate against a dataset
-make validate-customers      # writes reports/customers/{report.json,report.md,report.html}
+# 4. Executa o gate de DQ em um dataset
+make validate-customers      # grava reports/customers/{report.json,report.md,report.html}
 make validate-orders
-make validate-batch2         # demonstrates schema-drift detection
+make validate-batch2         # demonstra a detecção de schema drift
 
-# Equivalent raw CLI invocation:
+# Chamada equivalente direto na CLI:
 .venv/bin/python -m dq_framework validate \
     --config configs/orders_checks.yaml \
     --output reports/orders \
-    --fail-on critical         # or: warning | none
+    --fail-on critical         # ou: warning | none
 ```
 
-Exit codes (what a CI job / Airflow `PythonOperator` / dbt post-hook would check):
+Exit codes (o que um job de CI / `PythonOperator` do Airflow / post-hook do dbt verificaria):
 
-| Exit code | Meaning |
+| Exit code | Significado |
 |---|---|
-| `0` | All checks passed |
-| `1` | Only warning/info-level failures (non-blocking, but visible) |
-| `2` | At least one **critical** failure — pipeline should be gated |
+| `0` | Todos os checks passaram |
+| `1` | Apenas falhas de nível warning/info (não bloqueiam, mas ficam visíveis) |
+| `2` | Pelo menos uma falha **critical** — o pipeline deve ser bloqueado |
 
-### Example report output (abridged, from `make validate-customers`)
+### Exemplo de relatório (resumido, de `make validate-customers`)
 
 ```
 # Data Quality Report: `customers`
@@ -129,89 +129,91 @@ Exit codes (what a CI job / Airflow `PythonOperator` / dbt post-hook would check
 | FAIL   | in_range:age          | age          | critical | 6/505         | 1.19%     |
 ```
 
-...plus a "Sample Failing Rows" section with the actual offending rows as JSON, and a
-`report.json` / `report.html` with the same data machine- and human-readable respectively.
-Running it also emits a log-based alert, e.g.:
+...além de uma seção "Sample Failing Rows" com as linhas problemáticas em JSON, e um
+`report.json` / `report.html` com os mesmos dados, legíveis por máquina e por pessoas,
+respectivamente. A execução também emite um alerta via log, por exemplo:
 
 ```
 ERROR dq_framework: DQ ALERT [customers]: 2 CRITICAL check(s) failed out of 6 ...
 ERROR dq_framework:   - CRITICAL unique:customer_id: Column 'customer_id' has 10 row(s) ...
 ```
 
-## Design Decisions & Trade-offs
+## Decisões de design e trade-offs (Design Decisions)
 
-**Why build a lightweight framework instead of Great Expectations / dbt tests?**
-Great Expectations is the right call for a large org standardizing DQ across many teams — it
-brings a huge expectation library, a Data Docs site, and integrations out of the box. For a
-portfolio project, though, that scope buries the interesting engineering (the check
-abstraction, contract handling, gating logic) under configuration and framework ceremony. A
-~600-line hand-rolled engine demonstrates the *design* of a DQ system — the `DataQualityCheck`
-abstraction, structured results, severity-based gating, explicit contracts — more clearly than
-wiring up someone else's DSL. dbt tests (`unique`, `not_null`, `accepted_values`,
-relationship tests) solve the same problem but only for data already inside the warehouse and
-modeled in dbt; this framework is meant to run *before* that boundary, e.g. validating a raw
-CSV/API extract before it's even loaded.
+**Por que construir um framework leve em vez de usar Great Expectations / testes do dbt?**
+Great Expectations é a escolha certa para uma organização grande que padroniza DQ entre muitos
+times — traz uma biblioteca enorme de expectations, um site de Data Docs e integrações prontas.
+Para um projeto de portfólio, porém, esse escopo esconde a engenharia interessante (a abstração de
+checks, o tratamento de contratos, a lógica de gate) debaixo de configuração e cerimônia de
+framework. Um motor de ~600 linhas feito à mão demonstra o *design* de um sistema de DQ — a
+abstração `DataQualityCheck`, resultados estruturados, gate por severidade, contratos explícitos —
+com mais clareza do que conectar a DSL de outra pessoa. Os testes do dbt (`unique`, `not_null`,
+`accepted_values`, testes de relacionamento) resolvem o mesmo problema, mas só para dados que já
+estão no warehouse e modelados no dbt; este framework foi feito para rodar *antes* dessa fronteira,
+por exemplo validando um extrato bruto de CSV/API antes mesmo da carga.
 
-**Why pandas instead of Polars/Spark?** Portfolio-scale data (thousands to low millions of
-rows) doesn't need distributed compute, and pandas keeps the check implementations readable.
-The `data_loader.py` boundary is intentionally thin — swapping in Polars, DuckDB, or a
-`SELECT` against a warehouse table is a localized change, not a rewrite.
+**Por que pandas em vez de Polars/Spark?** Dados em escala de portfólio (de milhares a poucos
+milhões de linhas) não precisam de computação distribuída, e o pandas mantém a implementação dos
+checks legível. A fronteira do `data_loader.py` é fina de propósito — trocar por Polars, DuckDB ou
+um `SELECT` em uma tabela do warehouse é uma mudança localizada, não uma reescrita.
 
-**Why reuse `ReferentialIntegrityCheck` for categorical "allowed values" validation?**
-"Is this value a member of an allowed set" is the same operation whether the set comes from
-another table's primary key or a static list (`pending, shipped, delivered, ...`). Rather than
-add a redundant `allowed_values` check type, `orders_checks.yaml`'s `status` check passes
-`ref_values` directly instead of `ref_source`/`ref_column`. One abstraction, two use cases —
-though a dedicated `AllowedValuesCheck` would arguably be clearer at larger scale; this is a
-conscious trade of DRY vs. discoverability that a real team would revisit.
+**Por que reutilizar `ReferentialIntegrityCheck` para validar "valores permitidos" categóricos?**
+"Este valor pertence a um conjunto permitido?" é a mesma operação, venha o conjunto da chave
+primária de outra tabela ou de uma lista estática (`pending, shipped, delivered, ...`). Em vez de
+adicionar um tipo de check `allowed_values` redundante, o check de `status` em
+`orders_checks.yaml` passa `ref_values` diretamente em vez de `ref_source`/`ref_column`. Uma
+abstração, dois casos de uso — embora um `AllowedValuesCheck` dedicado talvez fosse mais claro em
+escala maior; é uma troca consciente de DRY por facilidade de descoberta, que um time real revisaria.
 
-**Severity model.** Three levels (`critical` / `warning` / `info`) map directly to the CLI's
-exit codes (`--fail-on critical|warning|none`). This mirrors how most teams actually operate a
-DQ gate: hard-block on data that would corrupt downstream tables (nulls in PKs, broken FKs,
-schema drift), but only *surface* softer signals (a slightly stale batch, a few null emails)
-without stopping the pipeline.
+**Modelo de severidade.** Três níveis (`critical` / `warning` / `info`) correspondem diretamente aos
+exit codes da CLI (`--fail-on critical|warning|none`). Isso reflete como a maioria dos times opera
+um gate de DQ: bloqueio total para dados que corromperiam tabelas downstream (nulos em PKs, FKs
+quebradas, schema drift), mas apenas *exibir* sinais mais leves (um lote um pouco atrasado, alguns
+e-mails nulos) sem parar o pipeline.
 
-**How this would plug into a real Airflow/dbt pipeline.** The CLI's exit code is the whole
-contract: an Airflow `BashOperator`/`PythonOperator` task running
-`dq_framework validate --config ... --fail-on critical` between an `extract` and a `load` task
-(or between `stg_` and `mart_` dbt layers) fails the DAG run exactly where a `dbt test` would,
-except it can validate data *before* it lands in the warehouse — catching schema drift or
-referential breaks from a source API/CSV extract at the earliest possible point, rather than
-after a costly load. The JSON report is designed to be pushed to a metadata store (or an
-Airflow XCom) for trend tracking across runs; that persistence layer is out of scope here (see
-below) but the report shape was designed with it in mind.
+**Como isso se encaixaria em um pipeline real de Airflow/dbt.** O exit code da CLI é o contrato
+inteiro: uma task `BashOperator`/`PythonOperator` do Airflow executando
+`dq_framework validate --config ... --fail-on critical` entre uma task de `extract` e uma de `load`
+(ou entre as camadas `stg_` e `mart_` do dbt) faz a DAG falhar exatamente onde um `dbt test`
+faria, com a diferença de que consegue validar os dados *antes* de chegarem ao warehouse —
+detectando schema drift ou quebras referenciais de um extrato de API/CSV no ponto mais cedo
+possível, e não depois de uma carga cara. O relatório JSON foi pensado para ser enviado a um
+repositório de metadados (ou a um XCom do Airflow) para acompanhar tendências entre execuções;
+essa camada de persistência está fora do escopo aqui (veja abaixo), mas o formato do relatório já
+foi desenhado com isso em mente.
 
-**Out of scope (deliberately).** No distributed execution, no persisted historical run
-metadata/trend dashboards, no real alerting integration (Slack/PagerDuty/email) — the
-`emit_alert_log` function is the seam where that would plug in, but wiring up a real provider
-adds an external dependency this repo doesn't need to demonstrate the core engineering. No
-column-level statistical profiling (nullability drift over time, distribution shift) — that's
-a natural v2 direction (`freshness` and `row_count_within_bounds` are the only "trend-aware"
-checks here, and both compare against static config bounds rather than historical baselines).
+**Fora do escopo (de propósito).** Sem execução distribuída, sem histórico persistido de metadados
+de execução/dashboards de tendência, sem integração real de alertas (Slack/PagerDuty/e-mail) — a
+função `emit_alert_log` é o ponto onde isso se conectaria, mas ligar um provedor real adiciona uma
+dependência externa de que este repositório não precisa para demonstrar a engenharia central. Sem
+profiling estatístico por coluna (variação de nulos ao longo do tempo, mudança de distribuição) —
+essa é uma direção natural para a v2 (`freshness` e `row_count_within_bounds` são os únicos checks
+"sensíveis a tendência" aqui, e ambos comparam com limites estáticos de configuração, não com
+baselines históricos).
 
-## Repository layout
+## Estrutura do repositório
 
 ```
 .
-├── contracts/                 # Data contracts (YAML -> pydantic DatasetContract)
-├── configs/                   # Per-dataset validation configs (source + contract + checks)
+├── contracts/                 # Contratos de dados (YAML -> pydantic DatasetContract)
+├── configs/                   # Configs de validação por dataset (fonte + contrato + checks)
 ├── data/
-│   ├── raw/                   # Generated customers.csv / orders.csv (with injected issues)
-│   └── batches/               # A later "batch" with injected schema drift
+│   ├── raw/                   # customers.csv / orders.csv gerados (com problemas injetados)
+│   └── batches/               # Um "lote" posterior com schema drift injetado
 ├── scripts/generate_sample_data.py
 ├── src/dq_framework/
-│   ├── checks.py               # DataQualityCheck abstraction + built-in checks
-│   ├── contracts.py             # Contract models + schema conformance
-│   ├── config.py                 # YAML config parsing
-│   ├── engine.py                  # Orchestrates contract + checks -> DatasetReport
-│   ├── data_loader.py               # CSV loading (swap for Parquet/warehouse later)
+│   ├── checks.py               # Abstração DataQualityCheck + checks prontos
+│   ├── contracts.py             # Modelos de contrato + conformidade de schema
+│   ├── config.py                 # Leitura da config YAML
+│   ├── engine.py                  # Orquestra contrato + checks -> DatasetReport
+│   ├── data_loader.py               # Carga de CSV (troque por Parquet/warehouse depois)
 │   ├── models.py                     # CheckResult / DatasetReport / Severity
-│   ├── report.py                      # JSON/Markdown/HTML rendering + alert log
+│   ├── report.py                      # Geração de JSON/Markdown/HTML + log de alerta
 │   └── cli.py                          # `python -m dq_framework validate ...`
-├── tests/                     # pytest unit + integration tests
-└── .github/workflows/ci.yml   # ruff + pytest + CLI demo run against sample data
+├── tests/                     # testes unitários + de integração com pytest
+└── .github/workflows/ci.yml   # ruff + pytest + demo da CLI nos dados de exemplo
 ```
 
-## License
+## Licença
 
-MIT — see [LICENSE](LICENSE).
+MIT — veja [LICENSE](LICENSE).
